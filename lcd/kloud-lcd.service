@@ -1,0 +1,14 @@
+# User service: ~/.config/systemd/user/kloud-lcd.service (needs lingering to start at boot)
+[Unit]
+Description=kloud status on the 16x2 LCD
+After=kloud-dashboard.service
+
+[Service]
+WorkingDirectory=%h/kloud-lcd
+ExecStart=/usr/bin/python3 %h/kloud-lcd/lcd_status.py
+Restart=always
+RestartSec=20
+Nice=5
+
+[Install]
+WantedBy=default.target

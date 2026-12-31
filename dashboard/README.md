@@ -43,7 +43,8 @@ The rules are in `issues()` in `index.html`. Paths, services and timings are at 
 reading if you save one with `python3 dashboard.py --once > snapshot.json` on the Pi. Git ignores `snapshot.json` and
 `preview.html`, since a real reading describes your own server.
 
-## LCD
+## Screens
 
-Not set up yet. The Pi starts without a desktop, so it will need a small full-screen browser setup, such as `cage` with
-Chromium, pointed at `http://localhost:8090`.
+The small text screen in [`lcd/`](../lcd) shows a few of these readings. To show this full page on an 800×480 screen,
+the Pi would need a small full-screen browser setup, such as `cage` with Chromium, pointed at `http://localhost:8090`.
+That isn't set up here.
