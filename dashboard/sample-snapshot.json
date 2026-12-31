@@ -1,0 +1,163 @@
+{
+ "sample": true,
+ "now": "2027-01-14T10:15:00",
+ "system": {
+  "uptime": 1064000,
+  "cpu": 7.0,
+  "cores": 4,
+  "load": 0.3,
+  "temp": 44.0,
+  "mem_total": 4000000000,
+  "mem_used": 1240000000,
+  "sd_total": 32000000000,
+  "sd_free": 21000000000,
+  "rx": 1000,
+  "tx": 1000
+ },
+ "power": {
+  "undervolt_now": false,
+  "throttled_now": false,
+  "undervolt_seen": false
+ },
+ "drive": {
+  "online": true,
+  "total": 2000000000000,
+  "free": 1150000000000
+ },
+ "smart": {
+  "temp": 31,
+  "hours": 5000,
+  "bad_sectors": 0
+ },
+ "services": [
+  {
+   "name": "File sharing",
+   "up": true
+  },
+  {
+   "name": "Tailscale",
+   "up": true
+  },
+  {
+   "name": "Drive watchdog",
+   "up": true
+  },
+  {
+   "name": "Scheduler",
+   "up": true
+  }
+ ],
+ "internet": {
+  "up": true,
+  "ms": 18
+ },
+ "app": {
+  "up": true,
+  "photos": 12480,
+  "ms": 9,
+  "thumbs_pending": 0,
+  "scanning": false,
+  "age": 1064000,
+  "cpu_avg": 2
+ },
+ "updates": {
+  "count": 0,
+  "reboot": false
+ },
+ "sync": {
+  "last": {
+   "start": "2027-01-14 03:00:02",
+   "end": "2027-01-14 03:00:21",
+   "ok": true,
+   "new": 5,
+   "auth": false
+  },
+  "last_ok": "2027-01-14 03:00:21",
+  "days": [
+   {
+    "date": "2027-01-01",
+    "new": 6,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-02",
+    "new": 0,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-03",
+    "new": 12,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-04",
+    "new": 9,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-05",
+    "new": 18,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-06",
+    "new": 3,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-07",
+    "new": 7,
+    "failed": 1,
+    "ok": true
+   },
+   {
+    "date": "2027-01-08",
+    "new": 22,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-09",
+    "new": 5,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-10",
+    "new": 11,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-11",
+    "new": 0,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-12",
+    "new": 36,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-13",
+    "new": 8,
+    "failed": 0,
+    "ok": true
+   },
+   {
+    "date": "2027-01-14",
+    "new": 5,
+    "failed": 0,
+    "ok": true
+   }
+  ]
+ }
+}

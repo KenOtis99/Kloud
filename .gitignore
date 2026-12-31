@@ -1,0 +1,13 @@
+# Built or personal files that must stay off GitHub
+photo-gallery/cache/
+photo-gallery/venv/
+node_modules/
+__pycache__/
+*.pyc
+dashboard/snapshot.json
+dashboard/preview.html
+ntfy-topic
+icloud-user
+.icloudpd/
+*.log
+*.log.*

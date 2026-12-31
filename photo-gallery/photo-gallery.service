@@ -9,7 +9,7 @@ WorkingDirectory=/opt/photo-gallery
 Environment=PHOTOS_ROOT=/mnt/backup/mobile/iphone-photos
 Environment=CACHE_DIR=/opt/photo-gallery/cache
 Environment=PORT=8080
-ExecStart=/opt/photo-gallery/venv/bin/waitress-serve --host=0.0.0.0 --port=8080 --threads=4 app:app
+ExecStart=/opt/photo-gallery/venv/bin/waitress-serve --host=0.0.0.0 --port=8080 --threads=8 app:app
 Restart=on-failure
 RestartSec=5
 

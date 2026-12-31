@@ -1,0 +1,6 @@
+[Unit]
+Description=Remount the photo drive (/mnt/backup) if it went stale, then restart photo-gallery
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/photo-drive-watchdog.sh

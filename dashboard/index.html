@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kloud status display</title>
+<meta name="claude:search" content="Status display for a home photo server, designed for a small 800 by 480 LCD. A large speedometer-style dial shows storage used, with ring gauges for processor, temperature, memory and SD card, a list of app, sync, uptime, drive and internet status, and 14 circles of nightly sync results. Deep navy with thin cyan and violet gradients. In the preview, buttons switch between healthy, warning and failure states.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&display=swap">
+<style>
+/* 1rem = 1/80 of the LCD's width, so an 800x480 panel gives 10px and bigger panels scale up. */
+html{font-size:min(1.25vw,2.08333vh);--bg:#0a1228;--glow:#10204a;--ink:#fff;--soft:#9aa8c7;--line:#2a3658;--a:#1cbfff;--b:#6afff3;--c:#bf71ff;--warn:#ffd45c}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:#0a1228;color:#fff;font:500 1.5rem/1.3 Montserrat,"Segoe UI",system-ui,sans-serif}
+.lcd{position:relative;width:80rem;height:48rem;margin:auto;color:var(--ink);background:radial-gradient(ellipse at 50% 45%,var(--glow),var(--bg) 62%);display:grid;grid-template:5.6rem minmax(0,1fr) 10.2rem/22rem minmax(0,1fr) 24rem;overflow:hidden}
+.lcd.night::after{content:"";position:absolute;inset:0;background:#000;opacity:.52;pointer-events:none}
+.lcd.warn header{background-image:linear-gradient(var(--warn),var(--warn))}
+.lcd.crit{--bg:#3c070d;--glow:#8a1420;--soft:#ffc9c9;--line:#8f3a42;--a:#ff8a80;--b:#fff;--c:#ff8a80}
+header{grid-column:1/-1;display:flex;align-items:center;gap:1.6rem;padding:0 2.4rem;background:linear-gradient(90deg,var(--c),var(--b) 50%,var(--a)) bottom/100% .2rem no-repeat}
+header b{display:flex;align-items:center;gap:.9rem;font-weight:600;font-size:2.3rem}
+header svg{width:3.2rem;height:2.2rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#verdict{padding:.5rem 1.6rem;border:.15rem solid var(--line);border-radius:3rem;font-size:1.6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.warn #verdict{border-color:var(--warn);color:var(--warn);font-weight:600}
+.crit #verdict{background:#fff;border-color:#fff;color:#8a0f1a;font-weight:600}
+header time{margin-left:auto;font-size:2.3rem;white-space:nowrap}
+header small{font-size:1.5rem;color:var(--soft);margin-right:1.1rem}
+/* rings and dial */
+.track{fill:none;stroke:var(--line)}
+.arc{fill:none;stroke-linecap:round}
+#foot{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:1.8rem 0;padding-left:1.8rem;text-align:center}
+#foot svg{display:block;width:8.6rem;height:8.6rem;margin:0 auto .4rem}
+#foot text{fill:var(--ink);font-size:21px;font-weight:500;text-anchor:middle}
+#foot span{color:var(--soft);font-size:1.4rem}
+.hot .arc{stroke:var(--warn)!important}.hot span{color:var(--warn)!important}
+#cloud{width:100%;height:100%;padding:1rem 0 .2rem;display:block}
+#cloud text{text-anchor:middle;fill:var(--soft);font-size:12px;font-weight:500}
+#cloud #free{fill:var(--ink);font-size:33px;font-weight:500}#cloud #freeof{font-size:14px}
+#needle{fill:url(#gn)}
+/* status list */
+#list{display:grid;align-content:center;gap:1rem;padding-right:1.6rem}
+#list div{display:grid;grid-template-columns:4.2rem minmax(0,1fr);column-gap:1.2rem;align-items:center}
+#list svg{grid-row:1/3;width:4.2rem;height:4.2rem;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#list circle{stroke:var(--line)}
+#list b{font-size:1.7rem;font-weight:600;line-height:1.2;align-self:end;white-space:nowrap}
+#list span{font-size:1.4rem;color:var(--soft);line-height:1.25;align-self:start;white-space:nowrap}
+#list .hot circle{stroke:var(--warn)}#list .hot b{color:var(--warn)}
+/* sync history */
+.days{grid-column:1/-1;padding:0 2.4rem;display:flex;flex-direction:column;justify-content:center;gap:.8rem}
+.ends{display:flex;justify-content:space-between;font-size:1.4rem;color:var(--soft)}
+.nights{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));justify-items:center}
+.nights i{width:4.4rem;height:4.4rem;border-radius:50%;border:.2rem solid var(--a);display:grid;place-items:center;font-style:normal;font-size:1.5rem;font-weight:600}
+.nights .z{border-color:var(--line);color:var(--soft)}
+.nights .f{border-color:var(--warn);color:var(--warn);border-style:double;border-width:.5rem}
+.preview,.about{display:none}
+/* Preview page: the same screen in a bezel, with buttons for the other states. */
+.demo{font-size:min(1.12vw,11px)}
+.demo body{background:#04070f;padding:0 max(16px,3vw) 40px;font-size:16px;line-height:1.5}
+.demo .lcd{border:1.4rem solid #05080d;border-radius:2rem;box-sizing:content-box;box-shadow:0 0 0 2px #33445c;font-size:1.5rem;line-height:1.3}
+.demo .preview{display:block;max-width:900px;margin:auto;padding:26px 0 18px}
+.demo h1{font-size:32px;line-height:1.05;font-weight:600;margin-bottom:14px}
+.demo nav{display:flex;flex-wrap:wrap;gap:8px}
+.demo button{font:500 16px Montserrat,system-ui,sans-serif;min-height:44px;padding:0 18px;border:1px solid #3a486c;border-radius:22px;background:none;color:#fff;cursor:pointer}
+.demo button[aria-pressed=true]{background:#fff;color:#0a1228}
+.demo button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.demo .about{display:block;max-width:900px;margin:20px auto 0;color:#d3e4f8}
+@media(max-width:640px){
+ html,.demo{font-size:10px}
+ .lcd,.demo .lcd{width:auto;height:auto;border-width:0;border-radius:12px;display:block}
+ header{flex-wrap:wrap;padding:1.4rem 1.6rem;gap:1rem}#verdict{order:3;white-space:normal}
+ #foot{grid-template-columns:repeat(4,1fr);padding:1rem}#foot svg{width:7rem;height:7rem}
+ #list{padding:1.6rem 2rem}.days{padding:1.6rem}.nights{grid-template-columns:repeat(7,1fr);gap:.8rem 0}
+}
+</style>
+</head>
+<body>
+<section class="preview"><h1>Kloud status display</h1><nav id="states" aria-label="Preview a state"></nav></section>
+<main class="lcd" id="lcd">
+ <header><b><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M8 20a6.5 6.5 0 0 1-.6-13A8.5 8.5 0 0 1 23.500 6.500A6.800 6.800 0 0 1 24 20Z"/></svg>kloud</b><span id="verdict" role="status">Connecting</span><time id="clock"></time></header>
+ <section id="foot" aria-label="Pi health"></section>
+ <svg id="cloud" viewBox="0 0 300 286" role="img"><defs>
+   <linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="30" y1="220" x2="270" y2="80"><stop stop-color="var(--a)"/><stop offset="1" stop-color="var(--b)"/></linearGradient>
+   <linearGradient id="gr" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="100" y2="0"><stop stop-color="var(--a)"/><stop offset="1" stop-color="var(--b)"/></linearGradient>
+   <linearGradient id="gn" gradientUnits="userSpaceOnUse" x1="150" y1="150" x2="150" y2="70"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+  <path id="dial" class="track" stroke-width="18" stroke-linecap="round"/><path id="water" class="arc" stroke="url(#gd)" stroke-width="18"/>
+  <g id="ticks"></g><path id="needle" d="M146.500 150L149 66h2L153.500 150Z"/>
+  <text id="free" x="150" y="246"></text><text id="freeof" x="150" y="270"></text></svg>
+ <section id="list" aria-label="Services"></section>
+ <section class="days"><div class="ends"><span id="from"></span><span id="svc"></span></div><div class="nights" id="nights"></div></section>
+</main>
+<section class="about" id="about"></section>
+<script id="snap" type="application/json">null</script>
+<script>
+{
+const $=i=>document.getElementById(i), SNAP=JSON.parse($('snap').textContent);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const size=b=>b>=1e12?+(b/1e12).toFixed(2)+' TB':Math.round(b/1e9)+' GB';
+const dur=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`};
+const parse=t=>new Date(t.replace(' ','T'));
+const clock=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const day=(d,now)=>{const n=Math.round((new Date(now).setHours(0,0,0,0)-new Date(d).setHours(0,0,0,0))/864e5);return n===0?'Today':n===1?'Yesterday':d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
+
+// Everything that can turn the screen yellow (warn) or red (crit), worst first.
+function issues(m,now){
+ const o=[],crit=t=>o.push([2,t]),warn=t=>o.push([1,t]),s=m.system,a=m.app,d=m.drive,y=m.sync;
+ if(!d||!d.online)crit('Photo drive is offline');
+ else if(d.free/d.total<.05)crit('Photo drive is almost full'); else if(d.free/d.total<.15)warn('Photo drive is getting full');
+ if(a&&!a.up)crit('Photo app is down');
+ if(m.smart&&m.smart.bad_sectors>0)crit('Photo drive has bad sectors');
+ if(y&&y.last){
+  const old=y.last_ok?(now-parse(y.last_ok))/36e5:1e9, off=y.last.ok===false;
+  if(off&&y.last.auth)warn('iCloud needs you to sign in again'); else if(off)warn('Last iCloud sync failed'); else if(old>30)warn('No iCloud sync for over a day');
+ }
+ if(m.power&&m.power.undervolt_now)warn('Power supply is too weak'); else if(m.power&&m.power.throttled_now)warn('Pi is slowed down by heat');
+ if(s&&s.temp>=75)warn('Pi is running hot');
+ if(s&&s.sd_free/s.sd_total<.1)warn('SD card is almost full');
+ if(s&&s.mem_used/s.mem_total>.9)warn('Memory is almost full');
+ for(const v of m.services||[])if(!v.up)warn(v.name+' has stopped');
+ if(m.internet&&!m.internet.up)warn('No internet connection');
+ if(a&&a.age>6*3600&&a.cpu_avg>50)warn(a.thumbs_pending?`Photo app is stuck on ${a.thumbs_pending} thumbnails`:'Photo app is using a lot of processor');
+ return o.sort((p,q)=>q[0]-p[0]);
+}
+
+// Arc along a circle, clockwise from the top; angles in degrees.
+const arc=(c,r,a,b)=>{const q=t=>[c+r*Math.sin(t*Math.PI/180),c-r*Math.cos(t*Math.PI/180)].map(v=>v.toFixed(2)).join(' ');return `M${q(a)}A${r} ${r} 0 ${b-a>180?1:0} 1 ${q(b)}`};
+$('dial').setAttribute('d',arc(150,126,-135,135));
+const ICON={app:'<path d="M13 15h14v11H13zM13 23l4-4 3 3 3-3 4 4"/>',sync:'<path d="M14 19a6.500 6.500 0 0 1 11.500-3M26 13v3.500h-3.500M26 21a6.500 6.500 0 0 1-11.500 3M14 27v-3.500h3.500"/>',
+ up:'<path d="M20 13v7l4 3"/><path d="M20 11.500a8.500 8.500 0 1 0 .1 0"/>',drive:'<path d="M12.500 21l3-7h9l3 7v5h-15zM12.500 21h15M23.500 23.500h1"/>',
+ net:'<path d="M12 18a11.500 11.500 0 0 1 16 0M15 21.500a7 7 0 0 1 10 0M18.200 24.800a2.600 2.600 0 0 1 3.600 0"/>'};
+
+function render(m,night){
+ const now=parse(m.now),iss=issues(m,now),s=m.system,a=m.app,d=m.drive,y=m.sync,h=now.getHours();
+ const lv=iss.length?iss[0][0]:0;
+ $('lcd').className='lcd'+(lv===2?' crit':lv?' warn':'')+((night??(h>=22||h<7))&&lv<2?' night':'');
+ $('verdict').textContent=lv?iss[0][1]+(iss.length>1?` (+${iss.length-1} more)`:''):'Everything is working';
+ $('clock').innerHTML=`<small>${now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</small>${clock(now)}`;
+
+ // Main dial: photo drive
+ const on=d&&d.online,u=on?1-d.free/d.total:0,deg=-135+270*u;
+ $('water').setAttribute('d',on?arc(150,126,-135,deg):'');
+ $('needle').setAttribute('transform',`rotate(${deg} 150 150)`);$('needle').style.display=on?'':'none';
+ $('ticks').innerHTML=on?[0,.25,.5,.75,1].map(f=>{const t=(-135+270*f)*Math.PI/180;return `<text x="${150+98*Math.sin(t)}" y="${154-98*Math.cos(t)}">${+(f*d.total/1e12).toFixed(1)}</text>`}).join('')+`<text x="150" y="188">${Math.round(u*100)}% used</text>`:'';
+ $('free').textContent=on?size(d.free):'Offline';$('freeof').textContent=on?'free of '+size(d.total):'photo drive not found';
+ $('cloud').setAttribute('aria-label',on?`Photo drive ${Math.round(u*100)}% used, ${size(d.free)} free`:'Photo drive offline');
+
+ // Small rings
+ const pc=v=>Math.round(v)+'%';
+ const gauge=(n,v,p,hot)=>{p=Math.max(0,Math.min(99.9,p||0));return `<div class="${hot?'hot':''}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="45" stroke-width="5"/>${p?`<path class="arc" d="${arc(50,45,0,p*3.6)}" stroke="url(#gr)" stroke-width="5"/>`:''}<text x="50" y="57">${v}</text></svg><span>${n}</span></div>`};
+ const mp=s&&100*s.mem_used/s.mem_total,sp=s&&100*(1-s.sd_free/s.sd_total);
+ $('foot').innerHTML=gauge('Processor',s&&s.cpu!=null?pc(s.cpu):'–',s&&s.cpu,s&&s.cpu>90)+gauge('Pi temp',s?Math.round(s.temp)+'°C':'–',s&&s.temp/85*100,s&&s.temp>=75)+
+  gauge('Memory',s?pc(mp):'–',mp,mp>90)+gauge('SD card',s?pc(sp):'–',sp,sp>90);
+
+ // Status list
+ const row=(i,t,sub,bad)=>`<div class="${bad?'hot':''}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19"/>${ICON[i]}</svg><b>${t}</b><span>${sub}</span></div>`;
+ const l=y&&y.last,g=y&&y.last_ok&&parse(y.last_ok),run=l&&l.ok===null&&now-parse(l.start)<3*36e5,sm=on?m.smart:null,net=m.internet;
+ const bad=sm&&sm.bad_sectors>0,stuck=iss.some(i=>i[1].startsWith('Photo app'));
+ $('list').innerHTML=
+  row('app','Photo app '+(!a?'unknown':!a.up?'down':stuck?'stuck':'running'),a&&a.photos!=null?a.photos.toLocaleString('en-US')+' items':'No reading',a&&(!a.up||stuck))+
+  row('sync',!l?'iCloud unknown':run?'iCloud syncing':l.ok?'iCloud synced':l.auth?'iCloud signed out':'iCloud failed',g?(!l.ok&&!run?'Last worked '+day(g,now).replace('Today','today').replace('Yesterday','yesterday'):`${day(g,now)}, ${clock(g)}`):'Never finished',l&&!l.ok&&!run)+
+  row('up',s?'Up '+dur(s.uptime):'Uptime unknown',s?'Since '+new Date(now-s.uptime*1e3).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}):'No reading')+
+  row('drive',!on?'Drive offline':!sm||sm.bad_sectors==null?'Drive unknown':bad?'Drive failing':'Drive healthy',!on?'Check USB and power':bad?sm.bad_sectors+' bad sectors':sm&&sm.temp!=null?sm.temp+'°C':'No reading',!on||bad)+
+  row('net',!net?'Internet unknown':net.up?'Internet online':'Internet down',net&&net.up?net.ms+' ms':'No response',net&&!net.up);
+
+ // 14 days of sync results: a circle per day with the number of new files
+ const N=y?y.days:[];
+ $('nights').innerHTML=N.map(n=>{const miss=n.ok===null,f=n.failed>0;
+  const tip=`${day(new Date(n.date+'T12:00'),now)}: ${miss?'no sync':n.new+' new files'}${f?`, ${n.failed} failed ${n.failed>1?'tries':'try'}`:''}`;
+  return `<i class="${f?'f':miss||!n.new?'z':''}" role="img" aria-label="${esc(tip)}" title="${esc(tip)}">${miss?'–':n.ok?n.new:'!'}</i>`}).join('');
+ $('from').textContent=N[0]?`New iCloud files per day, ${day(new Date(N[0].date+'T12:00'),now)} to today`:'';
+ const sv=m.services||[],ok=sv.filter(v=>v.up).length;
+ $('svc').textContent=[sv.length?`${ok} of ${sv.length} services running`:'',m.updates?(m.updates.reboot?'restart needed':m.updates.count?`${m.updates.count} updates waiting`:'software up to date'):''].filter(Boolean).join(', ');
+}
+
+if(SNAP){ // preview page
+ document.documentElement.className='demo';
+ const mod=f=>{const c=structuredClone(SNAP);f(c);return c},fixed=c=>{c.app.cpu_avg=3;c.app.thumbs_pending=0;c.system.cpu=4};
+ const S={'Right now':[SNAP],'All good':[mod(fixed)],'Sign in needed':[mod(c=>{fixed(c);const t=c.sync.days.at(-1);t.new=0;t.ok=false;t.failed=1;c.sync.last={start:t.date+' 03:00:03',end:t.date+' 03:00:09',ok:false,new:0,auth:true};c.sync.last_ok=c.sync.days.at(-2).date+' 03:00:16'})],
+  'Drive offline':[mod(c=>{fixed(c);c.drive={online:false}})],'Night':[mod(c=>{fixed(c);c.now=c.now.slice(0,10)+'T22:42:00'}),true]};
+ const show=k=>{render(S[k][0],S[k][1]??false);for(const b of $('states').children)b.setAttribute('aria-pressed',b.textContent===k)};
+ $('states').innerHTML=Object.keys(S).map((k,i)=>`<button id="state-${i}">${k}</button>`).join('');
+ $('states').onclick=e=>{if(e.target.matches('button'))show(e.target.textContent)};
+ $('about').textContent=SNAP.sample?'Sample readings. Run dashboard.py on the Pi to see real ones.':`"Right now" is a real reading from the Pi, taken ${parse(SNAP.now).toLocaleDateString('en-US',{month:'long',day:'numeric'})} at ${clock(parse(SNAP.now))}. It does not update here. The other buttons are simulated from it.`;
+ show('Right now');
+}else{ // live screen
+ let last=0;
+ const tick=async()=>{
+  try{const r=await fetch('/api/metrics',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw 0;render(await r.json());last=Date.now()}
+  catch{if(Date.now()-last>30000){$('lcd').className='lcd crit';$('verdict').textContent='Lost contact with kloud, numbers are old'}}
+  setTimeout(tick,5000)};
+ tick();
+}
+}
+</script>
+</body>
+</html>
