@@ -11,12 +11,13 @@ Apple Photos-style web app, and reports its own health on a status display.
 | [`icloud-sync/`](icloud-sync) | Nightly download of new iCloud photos, with phone alerts when it fails | cron, 3:00 AM |
 | [`drive-watchdog/`](drive-watchdog) | Remounts the USB drive if it drops off, then restarts the app | systemd timer, every 2 minutes |
 | [`dashboard/`](dashboard) | Status display: storage, sync history, uptime and Pi health (port 8090) | systemd user service `kloud-dashboard` |
+| [`lcd/`](lcd) | Small screen on the Pi: last sync, errors and free storage | systemd user service `kloud-lcd` |
 | [`system/`](system) | Firewall, file sharing and drive mount settings | |
 
 ```
 iCloud ──3 AM──> icloud-sync ──> USB drive (/mnt/backup) ──> photo-gallery :8080 ──> phone, PC
                                    ^ drive-watchdog                 │
-                                                       dashboard :8090 (reads all of the above)
+                                                       dashboard :8090 (reads all of the above) ──> lcd
 ```
 
 > The iCloud sync is a one-way copy to a single drive. It protects against losing the phone or the iCloud account, but
@@ -116,7 +117,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now photo-drive-watchdog
 
 See [`dashboard/README.md`](dashboard/README.md).
 
-### 6. Firewall and file sharing
+### 6. LCD screen (optional)
+
+See [`lcd/README.md`](lcd/README.md) for the wiring and setup.
+
+### 7. Firewall and file sharing
 
 Read `system/nftables.conf` before using it: it blocks every incoming connection it doesn't list. It allows SSH, plus
 both web pages and file sharing from private network addresses and Tailscale.
@@ -137,6 +142,8 @@ If `ufw` is also on, ports must be opened there too. For the Samba share, follow
 | Photo app is down | `systemctl status photo-gallery` and `journalctl -u photo-gallery -n 50` |
 | Drive is offline | Check the USB cable, then `journalctl -t photo-drive-watchdog` |
 | Dashboard is down | `systemctl --user status kloud-dashboard` |
+| LCD is blank or garbled | Check for a loose wire, then `systemctl --user status kloud-lcd` |
+| LCD says `NO DATA` | The dashboard isn't answering: `systemctl --user status kloud-dashboard` |
 
 ## Known issue
 
