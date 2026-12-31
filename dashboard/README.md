@@ -5,17 +5,11 @@ It uses only Python's standard library, needs no `sudo`, and only reads.
 
 ## Install on the Pi
 
-```bash
-mkdir -p ~/kloud-dashboard ~/.config/systemd/user
-cp dashboard.py index.html open-port.sh ~/kloud-dashboard/
-cp kloud-dashboard.service ~/.config/systemd/user/
-loginctl enable-linger                      # start at boot, without logging in
-systemctl --user daemon-reload
-systemctl --user enable --now kloud-dashboard
-sudo bash ~/kloud-dashboard/open-port.sh    # only if nftables AND ufw are both in use
-```
+Follow step 5 of [the install guide](../docs/install.md#5-dashboard), then open `http://<pi-address>:8090`.
 
-`open-port.sh` assumes a `10.0.0.0/24` home network; change that line for yours. Open `http://<pi-address>:8090`.
+The firewall rules in `system/nftables.conf` already allow port 8090. `open-port.sh` adds it to an older copy of those rules
+and to `ufw`; it assumes a `10.0.0.0/24` home network, so change that line for yours.
+
 After changing `dashboard.py`, run `systemctl --user restart kloud-dashboard`. Changes to `index.html` only need a page
 reload.
 

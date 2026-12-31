@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Cycles kloud's status on the 16x2 LCD: last sync, errors, free storage. Readings come from the dashboard.
+"""Cycles kloud's status on the 16x2 LCD: last sync, errors, free storage, processor and memory. Also says when
+the Pi is starting, restarting or shutting down. Readings come from the dashboard.
 
 The screen is mounted upside down, so text is turned 180 degrees (use --normal for a screen the right way up).
 The screen can't rotate text itself. Letters that look the same upside down come from its built-in font; the rest are
 drawn as custom characters, and it only holds 8 of those at once. So each page lists wordings, best first, and the
 first one that fits is used.
 """
-import json, sys, time, urllib.request
+import json, subprocess, sys, time, urllib.request
 from datetime import datetime, timedelta
 
 URL = "http://127.0.0.1:8090/api/metrics"
 SECONDS = 5                                   # time per page
+PAGES = ["sync", "errors", "storage", "system"]   # remove or reorder to choose what is shown
 FLIP = "--normal" not in sys.argv
 
 # Built-in characters that already read correctly when turned around ('\xff' is a solid block)
@@ -114,15 +116,32 @@ def storage_page(d):
     return first_fit((f"{d['free'] / 1e9:.0f} GB FREE", bar), (f"{d['free'] / 1e12:.1f} TB FREE", bar), (f"{d['free'] / 1e12:.0f} TB FREE", bar))
 
 
+def system_page(s):
+    """Processor and memory in use, each with a 7-character bar."""
+    def line(name, share):
+        if share is None:                     # the first reading after the dashboard starts has no processor figure
+            return f"{name}  --%        "
+        n = min(7, max(0, round(share * 7)))
+        return f"{name} {min(100, max(0, share * 100)):>3.0f}% " + "\xff" * n + "-" * (7 - n)
+    cpu = s.get("cpu")
+    return line("CPU", None if cpu is None else cpu / 100), line("MEM", s["mem_used"] / s["mem_total"])
+
+
 def pages(m):
     if not m:
         return [("ERROR", "NO DATA")]
     now = datetime.fromisoformat(m["now"])
-    out = [sync_page(m, now)]
-    out += [("ERROR", e) for e in errors(m, now)] or [("NO ERRORS", "ALL OK")]
-    if (m.get("drive") or {}).get("online"):
-        out.append(storage_page(m["drive"]))
-    return out
+    out = []
+    for name in PAGES:
+        if name == "sync":
+            out.append(sync_page(m, now))
+        elif name == "errors":
+            out += [("ERROR", e) for e in errors(m, now)] or [("NO ERRORS", "ALL OK")]
+        elif name == "storage" and (m.get("drive") or {}).get("online"):
+            out.append(storage_page(m["drive"]))
+        elif name == "system" and m.get("system"):
+            out.append(system_page(m["system"]))
+    return out or [("ERROR", "NO DATA")]
 
 
 def fetch():
@@ -147,14 +166,66 @@ def draw(lcd, page):
     lcd.send(0x0C)
 
 
+STARTING = "STARTING UP"
+READY = ("KLOUD IS READY", "")
+RESTARTING = ("RESTARTING", "BACK SOON")
+SHUTDOWN = ("SHUTTING DOWN", "WAIT TO UNPLUG")
+
+
+def just_booted():
+    with open("/proc/uptime") as f:
+        return float(f.read().split()[0]) < 300
+
+
+def waiting_for(m):
+    """What the Pi is still starting, or None once everything is up."""
+    if not m or (m.get("system") or {}).get("cpu") is None:
+        return "STATS"
+    if not (m.get("drive") or {}).get("online"):
+        return "HARD DISK"
+    if not (m.get("app") or {}).get("up"):
+        return "PHOTO APP"
+
+
+def boot_screen(lcd, limit=180):
+    """Show start-up progress. Gives up after `limit` seconds so the normal pages can show what is wrong."""
+    lcd.start()
+    shown, end = None, time.monotonic() + limit
+    while True:
+        step = waiting_for(fetch())
+        page = (STARTING, step) if step else READY
+        if page != shown:
+            draw(lcd, page)
+            print(*page, flush=True)
+            shown = page
+        if not step or time.monotonic() > end:
+            return time.sleep(3)
+        time.sleep(2)
+
+
+def goodbye():
+    """The message to leave on the screen if the whole Pi is going down, or None if only this program is stopping."""
+    def ask(*args):
+        try:
+            return subprocess.run(["systemctl", *args], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+    if ask("is-system-running").strip() != "stopping":
+        return None
+    return RESTARTING if "reboot.target" in ask("list-jobs", "--no-legend", "--plain") else SHUTDOWN
+
+
 def main():
     import signal
     import lcd_hello as lcd
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    wired = False
     try:
         if problems := lcd.check():
             sys.exit("Wiring check failed, nothing sent:\n  " + "\n  ".join(problems))
-        shown = None
+        wired = True
+        if just_booted():
+            boot_screen(lcd)
         while True:
             lcd.start()                       # once per cycle: recovers from a glitch or a loose wire
             shown = None
@@ -163,6 +234,13 @@ def main():
                     draw(lcd, page)
                     shown = page
                 time.sleep(SECONDS)
+    except SystemExit:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if wired and (page := goodbye()):                 # the screen keeps this text until the Pi restarts or is unplugged
+            lcd.start()
+            draw(lcd, page)
+            print(*page, flush=True)
+        raise
     finally:
         lcd.lgpio.gpiochip_close(lcd.h)
         for g in [lcd.E, lcd.RS] + lcd.DATA:

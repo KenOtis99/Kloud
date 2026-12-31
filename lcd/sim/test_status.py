@@ -14,6 +14,9 @@ for day in range(0, 366):
         t = now.replace(hour=0, minute=0, second=0) - D.timedelta(days=day) + D.timedelta(minutes=minute)
         assert S.layout(*S.sync_page({"sync": {"last_ok": str(t)}}, now)); n += 1
 for gb in range(0, 20000): assert S.layout(*S.storage_page({"free": gb * 1e9, "total": 20e12})); n += 1
+for cpu in [None, *range(0, 101)]:
+    for mem in range(0, 101):
+        p = S.system_page({"cpu": cpu, "mem_used": mem, "mem_total": 100}); assert S.layout(*p) and len(p[0]) == len(p[1]) == 16, p; n += 1
 bad = copy.deepcopy(snap); past = {"online": True, "free": 1, "total": 100}
 bad.update(drive=past, smart={"bad_sectors": 3}, power={"undervolt_now": True, "throttled_now": True}, internet={"up": False},
            app={"up": False, "age": 1e6, "cpu_avg": 99}, services=[{"name": x["name"], "up": False} for x in snap["services"]])
@@ -24,10 +27,18 @@ seen = {p for m in (bad, b2, b3, snap, None) for p in S.pages(m)}
 for p in seen: assert S.layout(*p), p
 print(f"{n} sync/storage pages fit; {len(seen)} others fit:", sorted(x[1] for x in seen if x[0] == "ERROR"))
 
+messages = [(S.STARTING, x) for x in ("STATS", "HARD DISK", "PHOTO APP")] + [S.READY, S.RESTARTING, S.SHUTDOWN]
+for p in messages: assert S.layout(*p), p
+# start-up order: no dashboard, no processor figure yet, drive missing, app down, all up
+a, b, c = (copy.deepcopy(snap) for _ in range(3))
+a["system"]["cpu"] = None; b["drive"] = {"online": False}; c["app"] = {"up": False}
+assert [S.waiting_for(m) for m in (None, a, b, c, snap)] == ["STATS", "STATS", "HARD DISK", "PHOTO APP", None]
+
 import lcd_hello as lcd, lgpio
 assert not lcd.check()
 from PIL import Image
-shots = S.pages(snap) + [("ERROR", "DRIVE OFFLINE"), ("ERROR", "PHOTO APP STUCK"), ("LAST SYNC", "DEC 30 3:00 AM")]
+shots = S.pages(snap) + messages + [("ERROR", "DRIVE OFFLINE"), ("ERROR", "PHOTO APP STUCK"), ("LAST SYNC", "DEC 30 3:00 AM"),
+    S.system_page({"cpu": 100, "mem_used": 57, "mem_total": 100}), S.system_page({"cpu": None, "mem_used": 9, "mem_total": 100})]
 out = Image.new("L", (16 * 6 * 6 + 20, len(shots) * 130), 40)
 for i, p in enumerate(shots):
     lcd.start(); S.draw(lcd, p)
