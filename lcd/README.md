@@ -7,7 +7,7 @@ A 16x2 character screen (GWT-C1627A-RGB V1.1) that shows how the server is doing
 
 | When | Screen shows |
 |---|---|
-| Normally, 5 seconds each | Last sync, errors (one page each), free storage, processor and memory |
+| Normally, 5 seconds each | Last sync, errors (one page each), free storage, processor and memory, Pi-hole if it is installed |
 | Starting | `STARTING UP`, with what it is waiting for: `STATS`, `HARD DISK` or `PHOTO APP`; then `KLOUD IS READY` |
 | Restarting | `RESTARTING` / `BACK SOON` |
 | Shutting down | `SHUTTING DOWN` / `WAIT TO UNPLUG` |
@@ -16,6 +16,10 @@ A 16x2 character screen (GWT-C1627A-RGB V1.1) that shows how the server is doing
   green light stops blinking.
 - After a cold start the screen is blank or shows blocks for a while, until the Pi can send to it.
 - If something isn't up after 3 minutes, the normal pages take over and show the error.
+
+The Pi-hole page shows `BLOCKED 23%` (last 24 hours) once you have saved an app password, as in
+[step 8 of the install guide](../docs/install.md#8-pi-hole-optional). Without one it shows `ADS BLOCKED`. It can also say
+`PAUSED`, `RUNNING` (the check was unclear) or `DOWN`.
 
 ## Parts
 

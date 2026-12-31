@@ -19,6 +19,7 @@ reload.
 |---|---|---|
 | Processor, temperature, memory, SD card, uptime | `/proc`, `/sys` | 5 s |
 | Photo app status and item count | its `/health` and `/api/status` | 30 s |
+| Pi-hole running, blocking, percent blocked (LCD only) | its API with an app password; otherwise a test lookup of an ad address | 60 s; test lookup every 5 min |
 | Services, power supply | `systemctl`, `vcgencmd` | 30 s |
 | Storage used, sync history (14 days), internet | drive, `~/icloudpd.log`, a connection to 1.1.1.1 | 60 s |
 | Drive temperature and bad sectors | the log `smartd` keeps | 10 min |

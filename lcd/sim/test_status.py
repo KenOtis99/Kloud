@@ -27,6 +27,13 @@ seen = {p for m in (bad, b2, b3, snap, None) for p in S.pages(m)}
 for p in seen: assert S.layout(*p), p
 print(f"{n} sync/storage pages fit; {len(seen)} others fit:", sorted(x[1] for x in seen if x[0] == "ERROR"))
 
+holes = [S.pihole_page({"up": u, "blocking": b}) for u, b in ((True, True), (True, False), (True, None), (False, None))]
+assert [p[1] for p in holes] == ["ADS BLOCKED", "PAUSED", "RUNNING", "DOWN"] and all(S.layout(*p) for p in holes)
+for i in range(101): assert S.layout(*S.pihole_page({"up": True, "blocking": True, "percent": i})); n += 1
+holes += [S.pihole_page({"up": True, "blocking": True, "percent": x}) for x in (23.4, 47, 8.2, 100)]
+assert holes[-4][1] == "BLOCKED 23%"
+assert not any(p[0] == "PI-HOLE" for p in S.pages({**snap, "pihole": None})) and holes[0] in S.pages({**snap, "pihole": {"up": True, "blocking": True}})
+assert ("ERROR", "PI-HOLE DOWN") in S.pages({**snap, "services": [{"name": "Pi-hole", "up": False}]}) and S.layout("ERROR", "PI-HOLE DOWN")
 messages = [(S.STARTING, x) for x in ("STATS", "HARD DISK", "PHOTO APP")] + [S.READY, S.RESTARTING, S.SHUTDOWN]
 for p in messages: assert S.layout(*p), p
 # start-up order: no dashboard, no processor figure yet, drive missing, app down, all up
@@ -35,9 +42,10 @@ a["system"]["cpu"] = None; b["drive"] = {"online": False}; c["app"] = {"up": Fal
 assert [S.waiting_for(m) for m in (None, a, b, c, snap)] == ["STATS", "STATS", "HARD DISK", "PHOTO APP", None]
 
 import lcd_hello as lcd, lgpio
+S.time.sleep = lambda s: None                 # the fake screen needs no waiting
 assert not lcd.check()
 from PIL import Image
-shots = S.pages(snap) + messages + [("ERROR", "DRIVE OFFLINE"), ("ERROR", "PHOTO APP STUCK"), ("LAST SYNC", "DEC 30 3:00 AM"),
+shots = S.pages(snap) + holes + [("ERROR", "PI-HOLE DOWN")] + messages + [("ERROR", "DRIVE OFFLINE"), ("ERROR", "PHOTO APP STUCK"), ("LAST SYNC", "DEC 30 3:00 AM"),
     S.system_page({"cpu": 100, "mem_used": 57, "mem_total": 100}), S.system_page({"cpu": None, "mem_used": 9, "mem_total": 100})]
 out = Image.new("L", (16 * 6 * 6 + 20, len(shots) * 130), 40)
 for i, p in enumerate(shots):

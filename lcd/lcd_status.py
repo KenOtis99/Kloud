@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cycles kloud's status on the 16x2 LCD: last sync, errors, free storage, processor and memory. Also says when
+"""Cycles kloud's status on the 16x2 LCD: last sync, errors, free storage, processor and memory, Pi-hole. Also says when
 the Pi is starting, restarting or shutting down. Readings come from the dashboard.
 
 The screen is mounted upside down, so text is turned 180 degrees (use --normal for a screen the right way up).
@@ -12,12 +12,12 @@ from datetime import datetime, timedelta
 
 URL = "http://127.0.0.1:8090/api/metrics"
 SECONDS = 5                                   # time per page
-PAGES = ["sync", "errors", "storage", "system"]   # remove or reorder to choose what is shown
+PAGES = ["sync", "errors", "storage", "system", "pihole"]   # remove or reorder to choose what is shown
 FLIP = "--normal" not in sys.argv
 
 # Built-in characters that already read correctly when turned around ('\xff' is a solid block)
 TURNED = {c: c for c in " HINOSXZ08-+=:%/\xff"} | {"6": "9", "9": "6"}
-NEARLY = {"M": "W", "W": "M"}                 # close enough if there is no custom character left
+NEARLY = {"P": "d", "M": "W", "W": "M"}       # close enough if there is no custom character left; first gets priority
 FONT = {k: [int(x, 2) for x in v.split()] for k, v in {
     "A": "01110 10001 10001 10001 11111 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
     "C": "01110 10001 10000 10000 10000 10001 01110", "D": "11100 10010 10001 10001 10001 10010 11100",
@@ -52,7 +52,7 @@ def layout(top, bottom=""):
     must = [c for c in used if c not in NEARLY]
     if len(must) > 8:
         return None
-    custom = (must + [c for c in used if c in NEARLY])[:8]
+    custom = (must + [c for c in NEARLY if c in used])[:8]
     code = lambda c: custom.index(c) if c in custom else ord(TURNED.get(c) or NEARLY[c])
     return [turn(FONT[c]) for c in custom], *([code(c) for c in reversed(l)] for l in reversed(lines))
 
@@ -88,7 +88,8 @@ def errors(m, now):
         out.append("SD CARD FULL")
     if s and s["mem_used"] / s["mem_total"] > .9:
         out.append("MEMORY FULL")
-    short = {"File sharing": "SAMBA DOWN", "Tailscale": "TAILSCALE DOWN", "Drive watchdog": "WATCHDOG DOWN", "Scheduler": "CRON DOWN"}
+    short = {"File sharing": "SAMBA DOWN", "Tailscale": "TAILSCALE DOWN", "Drive watchdog": "WATCHDOG DOWN", "Scheduler": "CRON DOWN",
+             "Pi-hole": "PI-HOLE DOWN"}
     out += [short.get(v["name"], "SERVICE DOWN") for v in m.get("services") or [] if not v["up"]]
     if (m.get("internet") or {}).get("up") is False:
         out.append("NO INTERNET")
@@ -127,6 +128,12 @@ def system_page(s):
     return line("CPU", None if cpu is None else cpu / 100), line("MEM", s["mem_used"] / s["mem_total"])
 
 
+def pihole_page(p):
+    if p["up"] and p["blocking"] and p.get("percent") is not None:      # needs the app password; last 24 hours
+        return "PI-HOLE", f"BLOCKED {p['percent']:.0f}%"
+    return "PI-HOLE", "DOWN" if not p["up"] else {True: "ADS BLOCKED", False: "PAUSED"}.get(p["blocking"], "RUNNING")
+
+
 def pages(m):
     if not m:
         return [("ERROR", "NO DATA")]
@@ -141,6 +148,8 @@ def pages(m):
             out.append(storage_page(m["drive"]))
         elif name == "system" and m.get("system"):
             out.append(system_page(m["system"]))
+        elif name == "pihole" and m.get("pihole"):    # only if Pi-hole is installed
+            out.append(pihole_page(m["pihole"]))
     return out or [("ERROR", "NO DATA")]
 
 
@@ -236,7 +245,7 @@ def main():
                 time.sleep(SECONDS)
     except SystemExit:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        if wired and (page := goodbye()):                 # the screen keeps this text until the Pi restarts or is unplugged
+        if wired and (page := goodbye()):       # the screen keeps this until the Pi restarts or is unplugged
             lcd.start()
             draw(lcd, page)
             print(*page, flush=True)

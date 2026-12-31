@@ -176,7 +176,33 @@ To reach the drive from a PC, follow the notes in `system/smb-backup-share.conf`
 
 **Check:** both web pages still open from your PC, and a **new** SSH connection works.
 
-## 8. Restart test
+## 8. Pi-hole (optional)
+
+[Pi-hole](https://pi-hole.net) blocks ads and trackers for every device that uses it for DNS. Install it with its own
+installer ([instructions](https://docs.pi-hole.net/main/basic-install/)) and note the admin password it shows at the end.
+
+1. The firewall from step 7 blocks Pi-hole, so its admin page won't open from other devices until you allow it:
+
+```bash
+sudo bash system/open-pihole.sh            # DNS and admin page, home network and Tailscale only
+```
+
+2. In your router, reserve the Pi's current address so it never changes.
+3. Set DNS to the Pi's address (`hostname -I`) on **one device** first. Don't add a second DNS server, or ads can get through
+   it. Once that works, change it on the router for the whole house, if your router allows it.
+4. To show the share of blocked ads on the LCD, open *Settings > Web interface / API* in the admin page, create an **app
+   password**, then save it on the Pi. It is checked first and stored in a file only your user can read:
+
+```bash
+python3 ~/kloud-dashboard/dashboard.py --pihole-password
+```
+
+Devices that use Pi-hole can't load websites while the Pi is off. Its query log lists the sites each device looks up, for 91
+days by default, so tell the people who share your network.
+
+**Check:** `http://<pi-address>/admin` opens from your PC, and `nslookup doubleclick.net <pi-address>` answers `0.0.0.0`.
+
+## 9. Restart test
 
 ```bash
 sudo reboot

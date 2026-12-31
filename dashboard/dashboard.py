@@ -3,8 +3,9 @@
 
 Standard library only, read-only, no sudo.   python3 dashboard.py [--host 127.0.0.1] [--port 8090]
              python3 dashboard.py --once     print one reading as JSON and exit
+             python3 dashboard.py --pihole-password     save a Pi-hole app password, to show the share of blocked ads
 """
-import argparse, functools, glob, gzip, json, os, re, socket, subprocess, threading, time, urllib.request
+import argparse, functools, getpass, glob, gzip, json, os, re, socket, subprocess, threading, time, urllib.error, urllib.request
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +19,12 @@ SYNC_LOG = Path.home() / "icloudpd.log"
 NIGHTS = 14
 SERVICES = [("smbd.service", "File sharing"), ("tailscaled.service", "Tailscale"),
             ("photo-drive-watchdog.timer", "Drive watchdog"), ("cron.service", "Scheduler")]
+PIHOLE = os.path.exists("/usr/bin/pihole-FTL")   # optional
+if PIHOLE:
+    SERVICES.append(("pihole-FTL.service", "Pi-hole"))
+PIHOLE_API = "http://127.0.0.1/api"
+PIHOLE_PASSWORD = Path.home() / ".config/kloud/pihole-password"
+AD_DOMAIN = "doubleclick.net"                    # on Pi-hole's default list
 
 state = {}
 lock = threading.Lock()
@@ -177,13 +184,107 @@ def internet():
         return {"up": False}
 
 
+_blocking = (0, None)
+
+
+def blocks_ads():
+    """Asks Pi-hole for an ad address: True if it answers 0.0.0.0, False if it gives a real one, None if unclear."""
+    q = b"\x4b\x4c\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    q += b"".join(bytes([len(p)]) + p.encode() for p in AD_DOMAIN.split(".")) + b"\x00\x00\x01\x00\x01"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(5)
+        try:
+            s.sendto(q, ("127.0.0.1", 53))
+            r = s.recv(1024)
+        except OSError:
+            return None
+    if r[:2] != q[:2] or r[3] & 15 or not int.from_bytes(r[6:8], "big"):
+        return None
+    return r.endswith(b"\0\0\0\0")
+
+
+_sid = _rejected = None
+
+
+def pihole_get(path, sid=None, data=None):
+    req = urllib.request.Request(PIHOLE_API + path, data and json.dumps(data).encode(), {"X-FTL-SID": sid} if sid else {})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        return json.load(r)
+
+
+def pihole_login(password):
+    return pihole_get("/auth", data={"password": password})["session"]["sid"]
+
+
+def pihole_stats():
+    """Blocking on or off and percent blocked (last 24 hours), or None without a working app password."""
+    global _sid, _rejected
+    try:
+        saved = PIHOLE_PASSWORD.stat().st_mtime
+    except OSError:
+        return None
+    if saved == _rejected:                      # don't keep trying a wrong password
+        return None
+    for attempt in (1, 2):
+        try:
+            _sid = _sid or pihole_login(PIHOLE_PASSWORD.read_text().strip())
+            on = pihole_get("/dns/blocking", _sid)["blocking"]
+            pct = pihole_get("/stats/summary", _sid)["queries"]["percent_blocked"]
+            return {"up": True, "blocking": {"enabled": True, "disabled": False}.get(on), "percent": round(pct, 1)}
+        except urllib.error.HTTPError as e:
+            if e.code != 401:
+                return None
+            if not _sid:
+                _rejected = saved
+                print("pihole: the saved app password was refused", flush=True)
+                return None
+            _sid = None                         # signed out, for example after a Pi-hole restart: sign in again
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+
+def save_pihole_password():
+    pw = getpass.getpass("Paste the Pi-hole app password (nothing shows), then press Enter: ").strip()
+    try:
+        sid = pihole_login(pw)
+        pct = pihole_get("/stats/summary", sid)["queries"]["percent_blocked"]
+        urllib.request.urlopen(urllib.request.Request(PIHOLE_API + "/auth", headers={"X-FTL-SID": sid}, method="DELETE"), timeout=8).close()
+    except urllib.error.HTTPError as e:
+        raise SystemExit("Pi-hole refused that password. Nothing was saved." if e.code == 401 else f"Pi-hole answered {e.code}. Nothing was saved.")
+    except OSError as e:
+        raise SystemExit(f"Could not reach Pi-hole: {e}. Nothing was saved.")
+    PIHOLE_PASSWORD.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    PIHOLE_PASSWORD.unlink(missing_ok=True)
+    with open(os.open(PIHOLE_PASSWORD, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(pw + "\n")
+    print(f"Saved. Blocked in the last 24 hours: {pct:.0f}%. The displays pick it up within about a minute.")
+
+
+def pihole():
+    """Uses Pi-hole's own figures if there is an app password. Otherwise it checks from outside; that ad test shows up in
+    the query log, so it only runs every 5 minutes."""
+    global _blocking
+    if not PIHOLE:
+        return None
+    try:
+        socket.create_connection(("127.0.0.1", 53), 5).close()
+    except OSError:
+        _blocking = (0, None)
+        return {"up": False, "blocking": None}
+    if stats := pihole_stats():
+        return stats
+    if _blocking[1] is None or time.monotonic() - _blocking[0] > 290:
+        _blocking = (time.monotonic(), blocks_ads())
+    return {"up": True, "blocking": _blocking[1]}
+
+
 def updates():
     n = sum("/" in l for l in run("apt", "list", "--upgradable", timeout=120).splitlines())
     return {"count": n, "reboot": os.path.exists("/run/reboot-required")}
 
 
 COLLECTORS = {system: 5, power: 30, app: 30, services: 30, sync: 60, drive: 60, smart: 600,
-              internet: 60, updates: 6 * 3600}
+              internet: 60, pihole: 60, updates: 6 * 3600}
 
 
 def loop(fn, every):
@@ -232,7 +333,11 @@ if __name__ == "__main__":
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--pihole-password", action="store_true")
     a = ap.parse_args()
+    if a.pihole_password:
+        save_pihole_password()
+        raise SystemExit
     for fn, every in COLLECTORS.items():
         threading.Thread(target=loop, args=(fn, every), daemon=True).start()
     if a.once:

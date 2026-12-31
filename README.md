@@ -11,7 +11,8 @@ Apple Photos-style web app, and reports its own health on a status display.
 | [`icloud-sync/`](icloud-sync) | Nightly download of new iCloud photos, with phone alerts when it fails | cron, 3:00 AM |
 | [`drive-watchdog/`](drive-watchdog) | Remounts the USB drive if it drops off, then restarts the app | systemd timer, every 2 minutes |
 | [`dashboard/`](dashboard) | Status display: storage, sync history, uptime and Pi health (port 8090) | systemd user service `kloud-dashboard` |
-| [`lcd/`](lcd) | Small screen on the Pi: last sync, errors, storage, processor and memory, start-up and shutdown | systemd user service `kloud-lcd` |
+| [`lcd/`](lcd) | Small screen on the Pi: last sync, errors, storage, processor and memory, Pi-hole, start-up and shutdown | systemd user service `kloud-lcd` |
+| [Pi-hole](docs/install.md#8-pi-hole-optional) | Blocks ads for the devices that use it (optional, not part of this repo) | systemd service `pihole-FTL` |
 | [`system/`](system) | Firewall, file sharing and drive mount settings | |
 
 ```
@@ -41,7 +42,7 @@ Personal settings stay on the Pi, not in this repo:
 **[docs/install.md](docs/install.md)** covers the whole build: parts, the values to change, and each step with a check that
 it worked. The optional screen has its own guide with a wiring diagram in [lcd/README.md](lcd/README.md).
 
-![LCD pages: last sync, errors, storage, processor and memory, start-up and shutdown](docs/lcd-pages.png)
+![LCD pages: last sync, errors, storage, processor and memory, Pi-hole, start-up and shutdown](docs/lcd-pages.png)
 
 ## When something goes wrong
 
@@ -53,6 +54,7 @@ it worked. The optional screen has its own guide with a wiring diagram in [lcd/R
 | Drive is offline | Check the USB cable, then `journalctl -t photo-drive-watchdog` |
 | Dashboard is down | `systemctl --user status kloud-dashboard` |
 | LCD is blank or garbled | Check for a loose wire, then `systemctl --user status kloud-lcd` |
+| Websites stop loading on a device that uses Pi-hole | Is the Pi on? `systemctl status pihole-FTL`. Until it's fixed, set that device's DNS back to automatic. |
 | LCD says `NO DATA` | The dashboard isn't answering: `systemctl --user status kloud-dashboard` |
 
 ## Known issue
