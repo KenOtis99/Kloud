@@ -1,0 +1,2 @@
+# Photo drive (NTFS). "nofail" lets the Pi boot without it. Find the UUID with: lsblk -f
+UUID=YOUR-DRIVE-UUID  /mnt/backup  ntfs-3g  defaults,nofail,uid=1000,gid=1000  0  0
